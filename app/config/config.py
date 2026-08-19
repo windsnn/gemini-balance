@@ -130,6 +130,26 @@ class Settings(BaseSettings):
     CHECK_INTERVAL_HOURS: int = 1  # 默认检查间隔为1小时
     TIMEZONE: str = "Asia/Shanghai"  # 默认时区
 
+    # 自唤醒（Self-Ping）防休眠配置
+    SELF_PING_ENABLED: bool = False  # 是否启用定时自唤醒（防休眠）
+    SELF_PING_URL: str = ""  # 自唤醒请求的目标 URL（例如 https://xxx.onrender.com/health，留空则自动检测 RENDER_EXTERNAL_URL）
+    SELF_PING_INTERVAL_MINUTES: int = 10  # 自唤醒请求间隔（分钟，建议 10~14 分钟）
+
+    def get_self_ping_target_url(self) -> str:
+        """获取实际用于自唤醒请求的完整 URL"""
+        if self.SELF_PING_URL and self.SELF_PING_URL.strip():
+            return self.SELF_PING_URL.strip()
+        import os
+
+        render_url = os.environ.get("RENDER_EXTERNAL_URL", "").strip()
+        if render_url:
+            if not render_url.startswith("http://") and not render_url.startswith(
+                "https://"
+            ):
+                render_url = f"https://{render_url}"
+            return f"{render_url.rstrip('/')}/health"
+        return ""
+
     # github
     GITHUB_REPO_OWNER: str = "snailyp"
     GITHUB_REPO_NAME: str = "gemini-balance"

@@ -9,6 +9,7 @@ from app.service.files.files_service import get_files_service
 from app.service.key.key_manager import get_key_manager_instance
 from app.service.request_log.request_log_service import delete_old_request_logs_task
 from app.utils.helpers import redact_key_for_logging
+import httpx
 
 logger = Logger.setup_logger("scheduler")
 
@@ -136,6 +137,57 @@ async def cleanup_expired_files():
         )
 
 
+async def self_ping_task():
+    """
+    自唤醒/防休眠任务：向自身公网域名发送 HEAD 请求，防止 Render 等免费托管平台在闲置后自动休眠。
+    """
+    target_url = settings.get_self_ping_target_url()
+    if not target_url:
+        logger.debug(
+            "Self-ping skipped: no SELF_PING_URL configured and RENDER_EXTERNAL_URL not set."
+        )
+        return
+
+    logger.debug(f"Executing self-ping to keep service alive: {target_url}")
+    try:
+        async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+            # 优先使用 HEAD 方法，减少网络带宽消耗
+            try:
+                response = await client.head(
+                    target_url, headers={"User-Agent": "Gemini-Balance-KeepAlive/1.0"}
+                )
+                if response.status_code < 400:
+                    logger.debug(
+                        f"Self-ping successful (HEAD {response.status_code}) to {target_url}"
+                    )
+                    return
+                # 如果返回 405 Method Not Allowed，尝试回退到 GET 请求
+                if response.status_code == 405:
+                    response = await client.get(
+                        target_url,
+                        headers={"User-Agent": "Gemini-Balance-KeepAlive/1.0"},
+                    )
+                    logger.debug(
+                        f"Self-ping successful (GET fallback {response.status_code}) to {target_url}"
+                    )
+                else:
+                    logger.warning(
+                        f"Self-ping responded with status {response.status_code} for {target_url}"
+                    )
+            except Exception as head_err:
+                logger.debug(
+                    f"Self-ping HEAD failed, attempting GET fallback: {head_err}"
+                )
+                response = await client.get(
+                    target_url, headers={"User-Agent": "Gemini-Balance-KeepAlive/1.0"}
+                )
+                logger.debug(
+                    f"Self-ping fallback successful (GET {response.status_code}) to {target_url}"
+                )
+    except Exception as e:
+        logger.warning(f"Self-ping request to {target_url} failed: {e}")
+
+
 def setup_scheduler():
     """设置并启动 APScheduler"""
     scheduler = AsyncIOScheduler(timezone=str(settings.TIMEZONE))  # 从配置读取时区
@@ -190,6 +242,21 @@ def setup_scheduler():
             f"File cleanup job scheduled to run every {cleanup_interval} hour(s)."
         )
 
+    # 新增：添加自唤醒（防休眠）定时任务
+    if getattr(settings, "SELF_PING_ENABLED", False):
+        interval_minutes = getattr(settings, "SELF_PING_INTERVAL_MINUTES", 10)
+        if interval_minutes > 0:
+            scheduler.add_job(
+                self_ping_task,
+                "interval",
+                minutes=interval_minutes,
+                id="self_ping_job",
+                name="Self Ping Keep-Alive Task",
+            )
+            logger.info(
+                f"Self-ping keep-alive job scheduled to run every {interval_minutes} minute(s)."
+            )
+
     scheduler.start()
     logger.info("Scheduler started with all jobs.")
     return scheduler
@@ -211,4 +278,5 @@ def stop_scheduler():
     global scheduler_instance
     if scheduler_instance and scheduler_instance.running:
         scheduler_instance.shutdown()
+        scheduler_instance = None
         logger.info("Scheduler stopped.")

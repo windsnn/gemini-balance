@@ -74,6 +74,7 @@ app/
     *   **画图接口**: 将 `imagen-3.0-generate-002` 模型接口改造为 OpenAI 画图接口格式。
 *   **模型列表自动维护**: 自动获取并同步 Gemini 和 OpenAI 的最新模型列表，兼容 New API。
 *   **代理支持**: 支持配置 HTTP/SOCKS5 代理 (`PROXIES`)，方便在特殊网络环境下使用。
+*   **自唤醒与健康检查防休眠**: 支持配置自唤醒任务 (`SELF_PING_ENABLED`)，定期向自身公网域名发送 HEAD 心跳探针，防止 Render 等云平台在 15 分钟无外部请求时自动休眠；`/health` 端点同时支持 `GET` 和 `HEAD`，兼容 UptimeRobot 等外部探针。
 *   **Docker 支持**: 提供 AMD 和 ARM 架构的 Docker 镜像，方便快速部署。
     *   镜像地址: `ghcr.io/snailyp/gemini-balance:latest`
 

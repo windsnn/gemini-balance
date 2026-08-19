@@ -67,9 +67,13 @@ def setup_page_routes(app: FastAPI) -> None:
         app: FastAPI应用程序实例
     """
 
-    @app.get("/", response_class=HTMLResponse)
+    @app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse)
     async def auth_page(request: Request):
         """认证页面"""
+        if request.method == "HEAD":
+            from fastapi import Response
+
+            return Response(status_code=200)
         return templates.TemplateResponse(request=request, name="auth.html")
 
     @app.post("/auth")
@@ -197,10 +201,10 @@ def setup_health_routes(app: FastAPI) -> None:
         app: FastAPI应用程序实例
     """
 
-    @app.get("/health")
+    @app.api_route("/health", methods=["GET", "HEAD"])
     async def health_check(request: Request):
-        """健康检查端点"""
-        logger.info("Health check endpoint called")
+        """健康检查端点，支持 GET 和 HEAD 请求"""
+        logger.debug("Health check endpoint called")
         return {"status": "healthy"}
 
 

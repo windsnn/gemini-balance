@@ -2227,6 +2227,68 @@ endblock %} {% block head_extra_styles %}
           />
         </div>
 
+        <!-- 是否开启自唤醒防休眠 -->
+        <div class="mb-6">
+          <div class="flex items-center justify-between">
+            <label
+              for="SELF_PING_ENABLED"
+              class="font-semibold text-gray-700"
+              >启用自唤醒（防止 Render 免费版休眠）
+              <i class="fas fa-question-circle text-gray-400 ml-1 cursor-help" title="开启后，服务将在后台定期向自身的公网地址发送 HEAD 心跳探针，防止 Render 等云平台在 15 分钟无外部访问后自动休眠。"></i>
+            </label>
+            <div
+              class="relative inline-block w-10 mr-2 align-middle select-none transition duration-200 ease-in"
+            >
+              <input
+                type="checkbox"
+                name="SELF_PING_ENABLED"
+                id="SELF_PING_ENABLED"
+                class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 appearance-none cursor-pointer"
+              />
+              <label
+                for="SELF_PING_ENABLED"
+                class="toggle-label block overflow-hidden h-6 rounded-full bg-gray-300 cursor-pointer"
+              ></label>
+            </div>
+          </div>
+        </div>
+
+        <!-- 自唤醒目标 URL -->
+        <div class="mb-6">
+          <label
+            for="SELF_PING_URL"
+            class="block font-semibold mb-2 text-gray-700"
+            >自唤醒目标 URL
+            <i class="fas fa-question-circle text-gray-400 ml-1 cursor-help" title="请求的目标完整 URL（例如：https://your-service.onrender.com/health）。留空时将自动读取 Render 注入的环境变量 RENDER_EXTERNAL_URL"></i>
+          </label>
+          <input
+            type="text"
+            id="SELF_PING_URL"
+            name="SELF_PING_URL"
+            placeholder="例如：https://your-app.onrender.com/health（留空自动使用 Render 默认公网地址）"
+            class="w-full px-4 py-3 rounded-lg form-input-themed"
+          />
+        </div>
+
+        <!-- 自唤醒间隔（分钟） -->
+        <div class="mb-6">
+          <label
+            for="SELF_PING_INTERVAL_MINUTES"
+            class="block font-semibold mb-2 text-gray-700"
+            >自唤醒间隔（分钟）
+            <i class="fas fa-question-circle text-gray-400 ml-1 cursor-help" title="自唤醒请求周期（分钟），Render 默认 15 分钟休眠，建议设置为 10~14 分钟"></i>
+          </label>
+          <input
+            type="number"
+            id="SELF_PING_INTERVAL_MINUTES"
+            name="SELF_PING_INTERVAL_MINUTES"
+            min="1"
+            max="60"
+            step="1"
+            class="w-full px-4 py-3 rounded-lg form-input-themed"
+          />
+        </div>
+
       </div>
 
       <!-- 日志配置 -->

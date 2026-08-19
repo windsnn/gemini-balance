@@ -1,10 +1,10 @@
-"""
-Unit tests for API key redaction functionality
-"""
-
+import os
 import unittest
 import logging
 from unittest.mock import patch, MagicMock
+
+os.environ.setdefault("DATABASE_TYPE", "sqlite")
+os.environ.setdefault("SQLITE_DATABASE", "test_db")
 
 from app.utils.helpers import redact_key_for_logging
 from app.log.logger import AccessLogFormatter

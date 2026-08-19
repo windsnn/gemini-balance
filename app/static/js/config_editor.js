@@ -831,6 +831,18 @@ async function initConfig() {
     }
     // --- 结束：处理假流式配置的默认值 ---
 
+    // --- 新增：处理自唤醒（Self-Ping）防休眠配置默认值 ---
+    if (typeof config.SELF_PING_ENABLED === "undefined") {
+      config.SELF_PING_ENABLED = false;
+    }
+    if (typeof config.SELF_PING_URL === "undefined") {
+      config.SELF_PING_URL = "";
+    }
+    if (typeof config.SELF_PING_INTERVAL_MINUTES === "undefined") {
+      config.SELF_PING_INTERVAL_MINUTES = 10;
+    }
+    // --- 结束：处理自唤醒配置默认值 ---
+
     populateForm(config);
     const expireInput = document.getElementById("ADMIN_SESSION_EXPIRE");
     if (expireInput && expireInput.value) {
@@ -876,6 +888,10 @@ async function initConfig() {
       FAKE_STREAM_ENABLED: false,
       FAKE_STREAM_EMPTY_DATA_INTERVAL_SECONDS: 5,
       // --- 结束：处理假流式配置的默认值 ---
+      // --- 自唤醒默认值 ---
+      SELF_PING_ENABLED: false,
+      SELF_PING_URL: "",
+      SELF_PING_INTERVAL_MINUTES: 10,
     };
 
     populateForm(defaultConfig);
