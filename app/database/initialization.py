@@ -6,6 +6,7 @@ from dotenv import dotenv_values
 from sqlalchemy import inspect
 from sqlalchemy.orm import Session
 
+from app.config.config import ENV_ONLY_DB_KEYS
 from app.database.connection import engine, Base
 from app.database.models import Settings
 from app.log.logger import get_database_logger
@@ -46,6 +47,9 @@ def import_env_to_settings():
                 
                 # 遍历所有配置项
                 for key, value in env_values.items():
+                    # 数据库连接层配置由环境变量直接控制，不写入数据库
+                    if key in ENV_ONLY_DB_KEYS:
+                        continue
                     # 检查配置项是否已存在
                     if key not in current_settings:
                         # 插入配置项

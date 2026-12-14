@@ -1,7 +1,9 @@
 """
 数据库连接池模块
 """
+import ssl
 from pathlib import Path
+from typing import Any, Dict, Optional
 from urllib.parse import quote_plus
 from databases import Database
 from sqlalchemy import create_engine, MetaData
@@ -12,24 +14,95 @@ from app.log.logger import get_database_logger
 
 logger = get_database_logger()
 
-# 数据库URL
-if settings.DATABASE_TYPE == "sqlite":
-    # 确保 data 目录存在
-    data_dir = Path("data")
-    data_dir.mkdir(exist_ok=True)
-    db_path = data_dir / settings.SQLITE_DATABASE
-    DATABASE_URL = f"sqlite:///{db_path}"
-elif settings.DATABASE_TYPE == "mysql":
-    if settings.MYSQL_SOCKET:
-        DATABASE_URL = f"mysql+pymysql://{settings.MYSQL_USER}:{quote_plus(settings.MYSQL_PASSWORD)}@/{settings.MYSQL_DATABASE}?unix_socket={settings.MYSQL_SOCKET}"
+
+def create_mysql_ssl_context(app_settings: Any) -> Optional[ssl.SSLContext]:
+    """
+    根据配置构建 MySQL TLS/SSL 上下文。
+    TiDB Cloud Starter 等云数据库要求公网连接使用 TLS 1.2+ 加密。
+    """
+    if not getattr(app_settings, "MYSQL_SSL", False):
+        return None
+
+    ca_file = (getattr(app_settings, "MYSQL_SSL_CA", "") or "").strip()
+    verify_cert = getattr(app_settings, "MYSQL_SSL_VERIFY_CERT", True)
+
+    if ca_file:
+        ctx = ssl.create_default_context(cafile=ca_file)
     else:
-        DATABASE_URL = f"mysql+pymysql://{settings.MYSQL_USER}:{quote_plus(settings.MYSQL_PASSWORD)}@{settings.MYSQL_HOST}:{settings.MYSQL_PORT}/{settings.MYSQL_DATABASE}"
-else:
-    raise ValueError("Unsupported database type. Please set DATABASE_TYPE to 'sqlite' or 'mysql'.")
+        ctx = ssl.create_default_context()
+        # 若运行环境缺少系统 CA 根证书，尝试回退到 certifi 证书包
+        if not ctx.get_ca_certs():
+            try:
+                import certifi
+
+                ctx.load_verify_locations(cafile=certifi.where())
+            except Exception:
+                pass
+
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_2
+
+    if not verify_cert:
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+
+    return ctx
+
+
+def build_database_url(app_settings: Any) -> str:
+    """根据配置构建 SQLAlchemy / databases 连接 URL"""
+    if app_settings.DATABASE_TYPE == "sqlite":
+        data_dir = Path("data")
+        data_dir.mkdir(exist_ok=True)
+        db_path = data_dir / app_settings.SQLITE_DATABASE
+        return f"sqlite:///{db_path}"
+    elif app_settings.DATABASE_TYPE == "mysql":
+        if app_settings.MYSQL_SOCKET:
+            return (
+                f"mysql+pymysql://{app_settings.MYSQL_USER}:{quote_plus(app_settings.MYSQL_PASSWORD)}"
+                f"@/{app_settings.MYSQL_DATABASE}?unix_socket={app_settings.MYSQL_SOCKET}"
+            )
+        return (
+            f"mysql+pymysql://{app_settings.MYSQL_USER}:{quote_plus(app_settings.MYSQL_PASSWORD)}"
+            f"@{app_settings.MYSQL_HOST}:{app_settings.MYSQL_PORT}/{app_settings.MYSQL_DATABASE}"
+        )
+    else:
+        raise ValueError("Unsupported database type. Please set DATABASE_TYPE to 'sqlite' or 'mysql'.")
+
+
+def get_mysql_engine_kwargs(app_settings: Any) -> Dict[str, Any]:
+    """构建同步 SQLAlchemy Engine 的连接参数"""
+    kwargs: Dict[str, Any] = {
+        "pool_pre_ping": True,
+        "pool_recycle": getattr(app_settings, "MYSQL_POOL_RECYCLE", 240),
+    }
+    ssl_ctx = create_mysql_ssl_context(app_settings)
+    if ssl_ctx is not None:
+        kwargs["connect_args"] = {"ssl": ssl_ctx}
+    return kwargs
+
+
+def get_async_database_kwargs(app_settings: Any) -> Dict[str, Any]:
+    """构建异步 databases.Database 连接池参数"""
+    kwargs: Dict[str, Any] = {
+        "min_size": getattr(app_settings, "MYSQL_POOL_MIN_SIZE", 1),
+        "max_size": getattr(app_settings, "MYSQL_POOL_MAX_SIZE", 20),
+        "pool_recycle": getattr(app_settings, "MYSQL_POOL_RECYCLE", 240),
+    }
+    ssl_ctx = create_mysql_ssl_context(app_settings)
+    if ssl_ctx is not None:
+        kwargs["ssl"] = ssl_ctx
+    return kwargs
+
+
+# 数据库URL
+DATABASE_URL = build_database_url(settings)
 
 # 创建数据库引擎
 # pool_pre_ping=True: 在从连接池获取连接前执行简单的 "ping" 测试，确保连接有效
-engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+if settings.DATABASE_TYPE == "sqlite":
+    engine = create_engine(DATABASE_URL, pool_pre_ping=True)
+else:
+    engine = create_engine(DATABASE_URL, **get_mysql_engine_kwargs(settings))
 
 # 创建元数据对象
 metadata = MetaData()
@@ -38,15 +111,11 @@ metadata = MetaData()
 Base = declarative_base(metadata=metadata)
 
 # 创建数据库连接池，并配置连接池参数，在sqlite中不使用连接池
-# min_size/max_size: 连接池的最小/最大连接数
-# pool_recycle=3600: 连接在池中允许存在的最大秒数（生命周期）。
-#                    设置为 3600 秒（1小时），确保在 MySQL 默认的 wait_timeout (通常8小时) 或其他网络超时之前回收连接。
-#                    如果遇到连接失效问题，可以尝试调低此值，使其小于实际的 wait_timeout 或网络超时时间。
-# databases 库会自动处理连接失效后的重连尝试。
+# pool_recycle 默认 240 秒（4 分钟），小于 TiDB Cloud 公网端点 340 秒及常见云库空闲超时阈值
 if settings.DATABASE_TYPE == "sqlite":
     database = Database(DATABASE_URL)
 else:
-    database = Database(DATABASE_URL, min_size=5, max_size=20, pool_recycle=1800)
+    database = Database(DATABASE_URL, **get_async_database_kwargs(settings))
 
 async def connect_to_db():
     """

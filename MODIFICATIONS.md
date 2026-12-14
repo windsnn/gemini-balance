@@ -84,7 +84,7 @@
     - [文件 4]：在 `showApiCallDetails` 详情弹窗函数中适配 `"today"` 标识的标题展示。
 
 ## 📅 2026-07-28：管理员登录过期时间支持 UI 配置与最大 1 年延长
-* **提交版本**：`<Current>`
+* **提交版本**：`05b26b6`
 * **影响文件**：
   1. `app/config/config.py`
   2. `app/router/routes.py`
@@ -96,3 +96,28 @@
     - [文件 2]：在 `response.set_cookie` 种植 `auth_token` 时显式指定 `path="/"` 全局作用域。
     - [文件 3]：在控制台网页配置编辑器中新增“管理员登录过期时间 (秒)”设置输入框与提示文案。
     - [文件 4]：增加过期时间单位实时换算提示（秒转小时/天）。
+
+## 📅 2026-08-19：新增自唤醒（Self-Ping）防休眠任务与 `/health` HEAD 支持
+* **提交版本**：`c4806f1`
+* **影响文件**：
+  1. `app/config/config.py`
+  2. `app/scheduler/scheduled_tasks.py`
+  3. `app/router/routes.py`
+  4. `app/templates/config_editor.html`
+  5. `app/static/js/config_editor.js`
+  6. `tests/test_self_ping.py`
+* **改动说明**：
+  * **[防休眠与健康检查]**：支持 `SELF_PING_ENABLED` 定时向自身公网地址发送 `HEAD /health` 心跳，防止 Render 等平台闲置休眠。
+
+## 📅 2026-12-14：支持云端 MySQL SSL/TLS 加密连接与连接池回收参数配置
+* **提交版本**：`<Current>`
+* **影响文件**：
+  1. `app/config/config.py`
+  2. `app/database/connection.py`
+  3. `app/database/initialization.py`
+  4. `.env.example`
+  5. `tests/test_mysql_ssl_config.py`
+* **改动说明**：
+  * **[MySQL TLS/SSL 加密连接适配]**：新增 `MYSQL_SSL`、`MYSQL_SSL_CA`、`MYSQL_SSL_VERIFY_CERT` 环境变量配置，同时兼容同步 SQLAlchemy (`PyMySQL`) 与异步连接池 (`aiomysql` / `databases`)，默认强制 TLS 1.2+ 并使用系统/certifi 根证书校验，适配 TiDB Cloud Starter 等强制 TLS 加密的云端 MySQL 服务。
+  * **[连接池生命周期与并发可配置化]**：新增 `MYSQL_POOL_MIN_SIZE`（默认 `1`）、`MYSQL_POOL_MAX_SIZE`（默认 `20`）与 `MYSQL_POOL_RECYCLE`（默认 `240` 秒），避免云数据库公网网关（如 TiDB Cloud 的 340 秒空闲超时）静默断开长连接导致的请求报错。
+  * **[连接配置环境变量隔离]**：将 `DATABASE_TYPE`、`SQLITE_DATABASE`、`MYSQL_*` 等数据库连接层配置统一限定为仅由环境变量控制，避免被数据库内旧配置反向覆盖或把数据库密码写入 `t_settings` 表。

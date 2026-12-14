@@ -27,6 +27,27 @@ from app.core.constants import (
 from app.log.logger import Logger
 
 
+# 数据库连接层面的基础配置只能由环境变量控制，不参与数据库内配置的读写同步
+ENV_ONLY_DB_KEYS = frozenset(
+    {
+        "DATABASE_TYPE",
+        "SQLITE_DATABASE",
+        "MYSQL_HOST",
+        "MYSQL_PORT",
+        "MYSQL_USER",
+        "MYSQL_PASSWORD",
+        "MYSQL_DATABASE",
+        "MYSQL_SOCKET",
+        "MYSQL_SSL",
+        "MYSQL_SSL_CA",
+        "MYSQL_SSL_VERIFY_CERT",
+        "MYSQL_POOL_MIN_SIZE",
+        "MYSQL_POOL_MAX_SIZE",
+        "MYSQL_POOL_RECYCLE",
+    }
+)
+
+
 class Settings(BaseSettings):
     # 数据库配置
     DATABASE_TYPE: str = "mysql"  # sqlite 或 mysql
@@ -37,6 +58,12 @@ class Settings(BaseSettings):
     MYSQL_PASSWORD: str = ""
     MYSQL_DATABASE: str = ""
     MYSQL_SOCKET: str = ""
+    MYSQL_SSL: bool = False  # 是否启用 MySQL SSL/TLS 加密连接（TiDB Cloud 等云数据库必填 true）
+    MYSQL_SSL_CA: str = ""  # 可选：自定义 CA 根证书文件路径，留空使用系统默认根证书
+    MYSQL_SSL_VERIFY_CERT: bool = True  # 是否校验证书有效性及主机名
+    MYSQL_POOL_MIN_SIZE: int = 1  # 异步连接池最小连接数
+    MYSQL_POOL_MAX_SIZE: int = 20  # 异步连接池最大连接数
+    MYSQL_POOL_RECYCLE: int = 240  # 连接回收周期（秒），默认 240 秒以适配云库 340 秒空闲断连限制
 
     # 验证 MySQL 配置
     @field_validator(
@@ -369,7 +396,7 @@ async def sync_initial_settings():
         updated_in_memory = False
 
         for key, db_value in db_settings_map.items():
-            if key == "DATABASE_TYPE":
+            if key in ENV_ONLY_DB_KEYS:
                 logger.debug(
                     f"Skipping update of '{key}' in memory from database. "
                     "This setting is controlled by environment/dotenv."
@@ -437,7 +464,7 @@ async def sync_initial_settings():
         existing_db_keys = set(db_settings_map.keys())
 
         for key, value in final_memory_settings.items():
-            if key == "DATABASE_TYPE":
+            if key in ENV_ONLY_DB_KEYS:
                 logger.debug(
                     f"Skipping synchronization of '{key}' to database. "
                     "This setting is controlled by environment/dotenv."
